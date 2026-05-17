@@ -55,7 +55,6 @@
             flex-wrap: wrap;
             gap: 12px;
         }
-        /* Başlık stilleri - açık mod varsayılan */
         .title-can {
             font-weight: 800;
             color: #002D54;
@@ -78,12 +77,12 @@
             color: #FFFFFF;
         }
         h1 {
-    font-size: 1.8rem;
-    font-weight: 400;
-}
-.title-can, .title-fenci {
-    font-size: 2.0rem;   /* veya istediğin büyüklük */
-}
+            font-size: 1.8rem;
+            font-weight: 400;
+        }
+        .title-can, .title-fenci {
+            font-size: 2.5rem;
+        }
         .icon-buttons {
             display: flex;
             gap: 12px;
@@ -164,7 +163,7 @@
             color: var(--text-secondary);
         }
         .digital-clock {
-            font-size: 7rem;
+            font-size: 5rem;
             font-weight: 800;
             font-family: monospace;
             text-align: center;
@@ -190,7 +189,6 @@
             width: 100%;
             height: auto;
         }
-        /* Kalan süre yazısını kaldırdık, bu class'ı artık kullanmıyoruz */
         .btn-group {
             display: flex;
             justify-content: center;
@@ -356,7 +354,6 @@
         <button class="mode-btn" data-mode="random">🎲 Rastgele Öğrenci</button>
     </div>
 
-    <!-- Mod 1: Süre tabanlı -->
     <div id="timerMode" class="mode-content active">
         <div class="card">
             <div class="timer-title" id="timerName">Süre Sayacı</div>
@@ -365,7 +362,6 @@
             <div id="analogViewTimer" class="analog-container" style="display: none;">
                 <canvas id="analogCanvasTimer" width="260" height="260"></canvas>
             </div>
-            <!-- Kalan süre yazısı kaldırıldı -->
             <div class="quick-row" id="quickButtons"></div>
             <div class="manual-group">
                 <div class="manual-item"><label>Gün</label><input type="number" id="daysInput" min="0" value="0"></div>
@@ -382,7 +378,6 @@
         </div>
     </div>
 
-    <!-- Mod 2: Sabit tarih -->
     <div id="fixedMode" class="mode-content">
         <div class="card">
             <div class="timer-title" id="fixedEventName">Önemli Gün</div>
@@ -403,7 +398,6 @@
         </div>
     </div>
 
-    <!-- Mod 3: Rastgele Öğrenci Seçici -->
     <div id="randomMode" class="mode-content">
         <div class="card">
             <div class="timer-title">🎲 Rastgele Öğrenci Seçici (Tekrarsız)</div>
@@ -421,7 +415,7 @@
 
 <script>
     (function() {
-        // ------ ORTAK ------ 
+        // ---------- ORTAK ----------
         let displayMode = "digital";
         let notificationPermission = false;
         
@@ -439,7 +433,6 @@
             } else if (Notification.permission === "granted") notificationPermission = true;
         }
         
-        // Normal bip (kısa, sentetik)
         function playBeep() {
             try {
                 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -455,7 +448,6 @@
             } catch(e) { console.warn(e); }
         }
         
-        // Uzun bip (sıfır anında) - HARİCİ SES DOSYASI (alarm.mp3)
         function playLongBeep() {
             try {
                 const audio = new Audio('alarm.mp3');
@@ -469,12 +461,13 @@
             else if (Notification.permission !== "denied") Notification.requestPermission().then(p => { if(p === "granted") new Notification(title, { body }); notificationPermission = (p === "granted"); });
         }
         
+        // formatTime: gün/saat/dakika/saniye gösterir (tamsayı)
         function formatTime(seconds) {
             if (seconds < 0) seconds = 0;
             const days = Math.floor(seconds / 86400);
             const hours = Math.floor((seconds % 86400) / 3600);
             const mins = Math.floor((seconds % 3600) / 60);
-            const secs = seconds % 60;
+            const secs = Math.floor(seconds % 60);
             if (days > 0) return `${days}g ${hours}s ${mins}d ${secs}s`;
             else return `${hours.toString().padStart(2,'0')}:${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
         }
@@ -495,21 +488,25 @@
             ctx.stroke();
             ctx.fillStyle = textColor;
             ctx.font = "bold 18px monospace";
-            let timeText = formatTime(remainingSecs);
+            let timeText = formatTime(Math.floor(remainingSecs));
             if (timeText.length > 12) timeText = Math.floor(remainingSecs/86400)+"g " + Math.floor((remainingSecs%86400)/3600)+"s";
             ctx.fillText(timeText, center-45, center+8);
         }
         
-        // ------ MOD 1: Süre tabanlı ------
-        let totalSec = 0, remainingSec = 0, elapsedSec = 0, isActiveTimer = false, timerInterval = null;
+        // ---------- MOD 1: Süre tabanlı (kesirler tamamen temizlendi) ----------
+        let totalSec = 0, remainingSec = 0, elapsedSec = 0;
+        let isActiveTimer = false;
+        let timerInterval = null;
+        let startTime = null;
+        
         const digitalTimer = document.getElementById('digitalViewTimer');
         const elapsedTimerSpan = document.getElementById('elapsedViewTimer');
         const analogTimerDiv = document.getElementById('analogViewTimer');
         const analogCanvasTimer = document.getElementById('analogCanvasTimer');
         const ctxTimer = analogCanvasTimer.getContext('2d');
-        // endTimeTimer kullanılmıyor - kaldırıldı
         
-        function updateTimerDisplay() {
+        function updateTimerDisplayFromRemaining(remainingFloat) {
+            const remainingInt = Math.floor(Math.max(0, remainingFloat));
             const textColor = getComputedStyle(document.body).getPropertyValue('--text-primary').trim() || "#212529";
             const fillColor = getComputedStyle(document.body).getPropertyValue('--analog-fill').trim() || "#3B82F6";
             const bgColor = getComputedStyle(document.body).getPropertyValue('--analog-bg').trim() || "#E5E7EB";
@@ -519,64 +516,114 @@
                 if (displayMode !== "digital") drawAnalog(ctxTimer, analogCanvasTimer, 0, 0, textColor, fillColor, bgColor);
                 return;
             }
-            const rem = Math.max(0, remainingSec);
-            const elapsed = Math.min(totalSec, elapsedSec);
+            const elapsedInt = totalSec - remainingInt;
             if (displayMode === "digital") {
-                digitalTimer.innerText = formatTime(rem);
+                digitalTimer.innerText = formatTime(remainingInt);
                 digitalTimer.style.display = "block";
                 analogTimerDiv.style.display = "none";
             } else {
                 digitalTimer.style.display = "none";
                 analogTimerDiv.style.display = "flex";
-                let percent = (rem / totalSec) * 100;
-                drawAnalog(ctxTimer, analogCanvasTimer, percent, rem, textColor, fillColor, bgColor);
+                let percent = (remainingInt / totalSec) * 100;
+                drawAnalog(ctxTimer, analogCanvasTimer, percent, remainingInt, textColor, fillColor, bgColor);
             }
-            elapsedTimerSpan.innerText = `Geçen: ${formatTime(elapsed)}`;
+            elapsedTimerSpan.innerText = `Geçen: ${formatTime(elapsedInt)}`;
         }
+        
+        // Sayfa görünürlük değiştiğinde senkronizasyon
+        function syncOnVisibilityChange() {
+            if (!isActiveTimer) return;
+            if (startTime) {
+                const now = Date.now();
+                const elapsedReal = (now - startTime) / 1000;
+                let newRemaining = totalSec - elapsedReal;
+                if (newRemaining < 0) newRemaining = 0;
+                remainingSec = newRemaining;
+                elapsedSec = totalSec - remainingSec;
+                updateTimerDisplayFromRemaining(remainingSec);
+                if (remainingSec <= 0) {
+                    clearInterval(timerInterval);
+                    isActiveTimer = false;
+                    sendNotification("Canfenci Geri Sayım", "Süre doldu!");
+                    playLongBeep();
+                }
+            }
+        }
+        
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                syncOnVisibilityChange();
+            }
+        });
         
         function startTimerMode() {
             if (totalSec === 0) { alert("Önce süre ayarlayın!"); return; }
             if (remainingSec <= 0) { alert("Süre dolmuş, sıfırlayın."); return; }
             if (isActiveTimer) return;
+            startTime = Date.now() - (totalSec - remainingSec) * 1000;
             isActiveTimer = true;
             if (timerInterval) clearInterval(timerInterval);
             timerInterval = setInterval(() => {
                 if (!isActiveTimer) return;
-                if (remainingSec > 0) {
-                    remainingSec--;
-                    elapsedSec++;
-                    if (remainingSec <= 5 && remainingSec > 0) {
-                        playBeep();
-                    }
-                    updateTimerDisplay();
-                    if (remainingSec === 0) {
-                        clearInterval(timerInterval);
-                        isActiveTimer = false;
-                        sendNotification("Canfenci Geri Sayım", "Süre doldu!");
-                        playLongBeep();
-                        updateTimerDisplay();
-                    }
+                const now = Date.now();
+                const elapsedReal = (now - startTime) / 1000;
+                let newRemaining = totalSec - elapsedReal;
+                if (newRemaining < 0) newRemaining = 0;
+                const previousRemainingInt = Math.floor(remainingSec);
+                remainingSec = newRemaining;
+                elapsedSec = totalSec - remainingSec;
+                
+                // Gösterimi güncelle (tamsayıya yuvarla)
+                updateTimerDisplayFromRemaining(remainingSec);
+                
+                const newRemainingInt = Math.floor(remainingSec);
+                if (newRemainingInt <= 5 && newRemainingInt > 0 && newRemainingInt !== previousRemainingInt) {
+                    playBeep();
                 }
-            }, 1000);
+                
+                if (remainingSec <= 0) {
+                    clearInterval(timerInterval);
+                    isActiveTimer = false;
+                    sendNotification("Canfenci Geri Sayım", "Süre doldu!");
+                    playLongBeep();
+                    updateTimerDisplayFromRemaining(0);
+                }
+            }, 200);
         }
         
-        function pauseTimerMode() { isActiveTimer = false; if(timerInterval) clearInterval(timerInterval); timerInterval = null; }
-        function resetTimerMode() { 
-            isActiveTimer = false; 
-            if(timerInterval) clearInterval(timerInterval); 
-            timerInterval = null; 
-            remainingSec = totalSec; 
-            elapsedSec = 0;
-            updateTimerDisplay(); 
+        function pauseTimerMode() {
+            if (!isActiveTimer) return;
+            isActiveTimer = false;
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = null;
+            if (startTime) {
+                const elapsedReal = (Date.now() - startTime) / 1000;
+                remainingSec = Math.max(0, totalSec - elapsedReal);
+                elapsedSec = totalSec - remainingSec;
+                updateTimerDisplayFromRemaining(remainingSec);
+                startTime = null;
+            }
         }
+        
+        function resetTimerMode() {
+            isActiveTimer = false;
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = null;
+            startTime = null;
+            remainingSec = totalSec;
+            elapsedSec = 0;
+            updateTimerDisplayFromRemaining(remainingSec);
+        }
+        
         function setTimerFromSeconds(sec, autoStart = false) {
             if (sec <= 0) return;
             totalSec = sec;
             remainingSec = sec;
             elapsedSec = 0;
             isActiveTimer = false;
+            startTime = null;
             if(timerInterval) clearInterval(timerInterval);
-            updateTimerDisplay();
+            updateTimerDisplayFromRemaining(remainingSec);
             if (autoStart) startTimerMode();
         }
         
@@ -593,6 +640,7 @@
                 container.appendChild(btn);
             });
         }
+        
         document.getElementById('setManualBtn').onclick = () => {
             const d = parseInt(document.getElementById('daysInput').value)||0;
             const h = parseInt(document.getElementById('hoursInput').value)||0;
@@ -607,7 +655,7 @@
         document.getElementById('pauseTimerBtn').onclick = pauseTimerMode;
         document.getElementById('resetTimerBtn').onclick = resetTimerMode;
         
-        // ------ MOD 2: Sabit Tarih ------
+        // ---------- MOD 2: Sabit Tarih ----------
         let fixedTargetDate = null;
         let fixedRemainingSec = 0;
         let fixedTotalSecAtStart = 0;
@@ -723,7 +771,7 @@
         document.getElementById('pauseFixedBtn').onclick = pauseFixedCountdown;
         document.getElementById('resetFixedBtn').onclick = resetFixedCountdown;
         
-        // ------ MOD 3: Rastgele Öğrenci Seçici ------
+        // ---------- MOD 3: Rastgele Öğrenci Seçici ----------
         const classSizeInput = document.getElementById('classSizeInput');
         const pickRandomBtn = document.getElementById('pickRandomBtn');
         const resetSelectedListBtn = document.getElementById('resetSelectedListBtn');
@@ -833,22 +881,22 @@
             if (e.key === 'Enter') pickRandomStudent();
         });
         
-        // ------ ORTAK: Tema, görünüm, sekme ------
+        // ---------- ORTAK: Tema, görünüm, sekme ----------
         function applyTheme() {
             if (localStorage.getItem("theme") === "dark") document.body.classList.add('dark');
             else document.body.classList.remove('dark');
-            updateTimerDisplay();
+            updateTimerDisplayFromRemaining(remainingSec);
             updateFixedDisplay();
         }
         document.getElementById('themeToggleBtn').onclick = () => {
             document.body.classList.toggle('dark');
             localStorage.setItem("theme", document.body.classList.contains('dark') ? "dark" : "light");
-            updateTimerDisplay();
+            updateTimerDisplayFromRemaining(remainingSec);
             updateFixedDisplay();
         };
         document.getElementById('modeToggleBtn').onclick = () => {
             displayMode = displayMode === "digital" ? "analog" : "digital";
-            updateTimerDisplay();
+            updateTimerDisplayFromRemaining(remainingSec);
             updateFixedDisplay();
         };
         
@@ -863,7 +911,7 @@
                 if (mode === 'timer') document.getElementById('timerMode').classList.add('active');
                 else if (mode === 'fixed') document.getElementById('fixedMode').classList.add('active');
                 else if (mode === 'random') document.getElementById('randomMode').classList.add('active');
-                if (mode === 'timer') updateTimerDisplay();
+                if (mode === 'timer') updateTimerDisplayFromRemaining(remainingSec);
                 else if (mode === 'fixed') updateFixedDisplay();
                 if (mode !== 'random') stopRandomAnimation();
             };
@@ -872,7 +920,7 @@
         initQuick();
         requestNotification();
         applyTheme();
-        updateTimerDisplay();
+        updateTimerDisplayFromRemaining(0);
         updateFixedDisplay();
         randomResultSpan.innerText = "---";
         currentMax = 40;
